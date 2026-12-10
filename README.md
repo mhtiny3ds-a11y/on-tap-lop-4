@@ -1,2 +1,33 @@
-# on-tap-lop-4
-Đề ôn tập môn phụ trường Văn Yên - 4A11
+# Ôn tập lớp 4 – Cuối học kì I
+
+Web app ôn tập theo bộ đề cuối học kì I lớp 4 (Trường Tiểu học Văn Yên), dành cho học sinh cần hỗ trợ thêm.
+
+**Mở:** https://mhtiny3ds-a11y.github.io/on-tap-lop-4/
+
+## Cách dùng
+1. Gõ tên con, chọn một bạn thú → **Vào học thôi!** (không cần mật khẩu).
+2. Lần sau chỉ cần bấm vào hình của con.
+3. Chọn môn → chọn Đề → bấm vào từng Câu theo đúng thứ tự trong đề.
+
+## Mỗi câu học theo 5 bước
+1. 🔁 **Nhớ lại bài cũ**: hỏi nhanh 1 thẻ đã học lâu nhất (từ câu thứ 2 trở đi).
+2. 📘 **Kiến thức nền**: thẻ nhớ ngắn, có nút 🔊 đọc to.
+3. 💡 **Mẹo làm bài** theo dạng câu (khoanh tròn, Đúng/Sai, điền từ, nối cột, tự luận). Lần nào gặp dạng câu đó cũng nhắc lại.
+4. ✏️ **Làm bài**: câu hỏi giữ nguyên như trong đề. Nếu sai, app không chê mà nhắc lại kiến thức nền và gợi ý. Sai nhiều lần thì app chỉ đáp án đúng và giải thích.
+   Câu tự luận: con chọn các ý đúng trước, sau đó xem cách mở đầu, bài mẫu và chép vào vở.
+5. ⭐ **Câu thần chú**: đọc to 3 lần.
+
+Mỗi thẻ kiến thức xuất hiện ở nhiều câu, nhiều đề, trong phần "Ôn lại Đề" và trong "Thẻ nhớ" (mưa dầm thấm lâu).
+
+## Nội dung
+- Khoa học: Đề 1, 2, 3
+- Lịch sử và Địa lí: Đề 1, 2, 3 (Đề 1 thiếu câu 6–10 vì chưa có ảnh trang đó)
+- Công nghệ: Đề 1
+- Tiếng Anh, Tin học: sắp có
+
+Tiến độ được lưu ngay trên máy (trình duyệt). Không gửi dữ liệu đi đâu.
+
+## Sửa nội dung
+Toàn bộ câu hỏi và thẻ nhớ nằm trong `data.js`. Không cần build, chỉ cần sửa rồi đẩy lên.
+
+Font Baloo 2 và Nunito dùng giấy phép SIL OFL 1.1 (xem `OFL-fonts.txt`).
