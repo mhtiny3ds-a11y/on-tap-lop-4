@@ -219,3 +219,8 @@ b{font-weight:800}
 .tray.ok{border:3px solid var(--jade);background:var(--jade-soft)}
 .tray .sent{font-family:var(--f-display);font-weight:800;font-size:22px;line-height:1.3}
 u{text-decoration-thickness:3px;text-underline-offset:3px;color:var(--red)}
+.chip{min-height:46px;padding:0 14px;border-radius:14px;border:2px solid var(--line);background:var(--surface);font-weight:800;font-size:16px}
+.chip.on{border-color:var(--jade);background:var(--jade-soft);color:#167A5D}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.lockleft{font-family:var(--f-display);font-weight:800;font-size:48px;color:var(--sky);line-height:1.1}
+.lock .card{width:100%}

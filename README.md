@@ -28,6 +28,12 @@ Mỗi thẻ kiến thức xuất hiện ở nhiều câu, nhiều đề, trong p
 
 Tiến độ được lưu ngay trên máy (trình duyệt). Không gửi dữ liệu đi đâu.
 
+## Giờ nghỉ (khóa tự động)
+- Mặc định: học **30 phút** thì app hiện màn hình **Giờ nghỉ** trong **15 phút** (tải lại trang vẫn khóa).
+- Chỉ tính giờ khi app đang mở trên màn hình. Trước 5 phút app nhắc con; nếu đang làm dở một câu, con được làm nốt (tối đa thêm 5 phút).
+- Bố mẹ mở khóa bằng nút **🔓 Bố mẹ mở khóa** (trả lời một phép nhân).
+- Nút **⚙️ Dành cho bố mẹ** ở trang đầu: chọn thời gian học (15–60 phút hoặc không giới hạn) và thời gian nghỉ (10–60 phút hoặc đến 6 giờ sáng mai).
+
 ## Sửa nội dung
 Toàn bộ câu hỏi và thẻ nhớ nằm trong `data.js`. Không cần build, chỉ cần sửa rồi đẩy lên.
 

@@ -85,7 +85,10 @@ function render() {
   SAY = [];
   const v = UI.view;
   let html = '';
-  if (v === 'home') html = vHome();
+  if (UI.gate) html = vGate();
+  else if (UI.parent) html = vParent();
+  else if (isLocked()) html = vLock();
+  else if (v === 'home') html = vHome();
   else if (v === 'subjects') html = vSubjects();
   else if (v === 'path') html = vPath();
   else if (v === 'cards') html = vCards();
@@ -103,14 +106,14 @@ function vHome() {
   const form = UI.adding || !ps.length;
   return `<div class="hero"><div style="font-size:64px;line-height:1">${MASCOT}</div>
     <h1 class="brand">Ôn tập <b>lớp 4</b></h1>
-    <p class="muted" style="font-weight:700">Cuối học kì I · Khoa học · Sử – Địa · Công nghệ</p></div>
+    <p class="muted" style="font-weight:700">Cuối học kì I · 5 môn</p></div>
   ${form ? vAddForm(ps.length) : `
     ${say('Chào con! Bấm vào <b>hình của con</b> để vào học nhé.')}
     <div class="profiles">
       ${ps.map(p => `<button class="prof" data-act="${UI.manage ? 'noop' : 'enter'}" data-id="${p.id}">${UI.manage ? `<span class="del" data-act="del" data-id="${p.id}" aria-label="Xóa">✕</span>` : ''}${ava(p.ava)}<span>${esc(p.name)}</span><span class="pill gold">⭐ ${totalStars(p)}</span></button>`).join('')}
       <button class="prof add" data-act="adding"><span class="ava" style="--ac:transparent;border:3px dashed var(--line)">＋</span><span>Thêm bạn</span></button>
     </div>
-    <div class="center"><button class="linkbtn" data-act="manage">${UI.manage ? 'Xong' : 'Xóa tên'}</button></div>`}`;
+    <div class="center"><button class="linkbtn" data-act="manage">${UI.manage ? 'Xong' : 'Xóa tên'}</button> · <button class="linkbtn" data-act="gate" data-for="settings">⚙️ Dành cho bố mẹ</button></div>`}`;
 }
 function vAddForm(hasProfiles) {
   return `${say('Con tên là gì? Gõ tên rồi chọn một bạn thú nhé. <b>Không cần mật khẩu</b>.')}
@@ -418,6 +421,7 @@ function finishLesson() {
   L.q.kn.forEach(k => { const s = p.seen[k] || { c: 0 }; p.seen[k] = { c: s.c + 1, t: now }; });
   save();
   L.stars = stars; L.finished = true;
+  if (CLK().used >= DB.cfg.limit * 60 && DB.cfg.limit) lockNow();
   const idx = L.d.qs.indexOf(L.q);
   const nx = L.d.qs.slice(idx + 1).find(q => !p.done[qid(L.d, q)]) || L.d.qs[idx + 1];
   L.nextN = nx ? nx.n : null;
@@ -527,10 +531,114 @@ function vQuiz() {
 }
 
 /* =========================================================
+   HẸN GIỜ NGHỈ: học quá giới hạn → màn hình khóa "Nghỉ ngơi"
+   (lưu trong máy, tải lại trang hay đổi tên bạn vẫn bị khóa)
+   ========================================================= */
+DB.cfg = Object.assign({ limit: 30, rest: 15 }, DB.cfg || {});
+const CLK = () => (DB.clock = DB.clock || { used: 0, lockUntil: 0, warned: false });
+const isLocked = () => CLK().lockUntil > Date.now();
+const GRACE = 5 * 60; // làm nốt câu đang dở, tối đa 5 phút
+function lockNow() {
+  const c = CLK(), r = DB.cfg.rest;
+  let until;
+  if (r > 0) until = Date.now() + r * 60000;
+  else { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(6, 0, 0, 0); until = d.getTime(); }
+  c.lockUntil = until; c.used = 0; c.warned = false; save();
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  L = null; Q = null; UI.view = UI.pid ? 'subjects' : 'home';
+  history.replaceState({ view: UI.view, pid: UI.pid, sid: UI.sid, did: UI.did }, '');
+  render(); window.scrollTo(0, 0);
+}
+function unlock() { const c = CLK(); c.lockUntil = 0; c.used = 0; c.warned = false; save(); }
+let lastTick = Date.now(), wasLocked = isLocked(), saveCount = 0;
+setInterval(() => {
+  const now = Date.now(), dt = Math.min(now - lastTick, 5000) / 1000; lastTick = now;
+  const c = CLK();
+  if (isLocked()) { if (!UI.gate && !UI.parent) { const el = document.getElementById('lockleft'); if (el) el.textContent = fmtLeft(c.lockUntil - now); } wasLocked = true; return; }
+  if (wasLocked) { wasLocked = false; c.used = 0; save(); render(); return; }
+  if (!DB.cfg.limit || document.visibilityState !== 'visible' || UI.parent || UI.gate) return;
+  c.used += dt;
+  if (++saveCount % 10 === 0) save();
+  const lim = DB.cfg.limit * 60;
+  if (!c.warned && c.used >= lim - 300 && lim > 300) { c.warned = true; save(); toast('⏳ Còn 5 phút nữa là đến giờ nghỉ nhé!'); }
+  const inLesson = UI.view === 'lesson' && L && !L.finished;
+  if (c.used >= lim && (!inLesson || c.used >= lim + GRACE)) lockNow();
+  else if (c.used >= lim && inLesson && !document.querySelector('.overtime')) {
+    const t = document.querySelector('.ptop'); if (t) t.insertAdjacentHTML('afterend', '<div class="helpbox info overtime">⏰ Đã đủ ' + DB.cfg.limit + ' phút rồi! Con làm nốt câu này rồi nghỉ nhé.</div>');
+  }
+}, 1000);
+window.addEventListener('storage', e => { if (e.key === KEY) { const d = load(); DB.clock = d.clock; DB.cfg = Object.assign(DB.cfg, d.cfg || {}); render(); } });
+
+function fmtLeft(ms) {
+  const m = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(m / 3600), mm = Math.floor(m % 3600 / 60), ss = m % 60;
+  return h ? `${h} giờ ${mm} phút` : `${mm}:${String(ss).padStart(2, '0')}`;
+}
+function vLock() {
+  const c = CLK();
+  const tomorrow = DB.cfg.rest === 0;
+  return `<div class="result lock">
+    <div class="bigemoji">😴${MASCOT}</div>
+    <h2 class="h1">Giờ nghỉ rồi!</h2>
+    ${say(`Con đã học <b>${DB.cfg.limit} phút</b> rồi, giỏi lắm! Bây giờ mình <b>nghỉ ngơi</b> cho mắt và đầu óc thư giãn nhé.`)}
+    <div class="card stack center"><span class="muted" style="font-weight:800">${tomorrow ? 'Con học tiếp vào sáng mai nhé' : 'Con học tiếp được sau'}</span>
+      <span class="lockleft" id="lockleft">${tomorrow ? '' : fmtLeft(c.lockUntil - Date.now())}</span></div>
+    <div class="card stack" style="text-align:left">
+      <b class="h3">Trong lúc nghỉ, con hãy:</b>
+      <div>👀 Nhìn ra xa (cây xanh, bầu trời) một lúc</div>
+      <div>💧 Uống một cốc nước</div>
+      <div>🤸 Đứng dậy vươn vai, đi lại</div>
+      <div>🗣️ Đọc to cho bố mẹ nghe 1 câu thần chú vừa học</div>
+    </div>
+    <button class="linkbtn" data-act="gate" data-for="unlock">🔓 Bố mẹ mở khóa</button>
+  </div>`;
+}
+function newGate(f) { const a = 12 + Math.floor(Math.random() * 18), b = 12 + Math.floor(Math.random() * 7); return { a, b, for: f }; }
+function vGate() {
+  const g = UI.gate;
+  return `<div class="hero"><div style="font-size:56px">👨‍👩‍👧</div><h2 class="h2">Phần dành cho bố mẹ</h2></div>
+  <form class="card stack" data-form="gate">
+    <p style="font-weight:700">Để tiếp tục, bố mẹ hãy tính:</p>
+    <div class="center h1">${g.a} × ${g.b} = ?</div>
+    <input class="input center" name="ans" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autofocus aria-label="Kết quả">
+    ${g.err ? '<div class="helpbox">Chưa đúng, bố mẹ thử phép tính mới nhé.</div>' : ''}
+    <button class="btn block" type="submit">Xác nhận</button>
+    <button class="btn ghost block" type="button" data-act="gateCancel">Quay lại</button>
+  </form>`;
+}
+function vParent() {
+  const c = CLK(), cfg = DB.cfg;
+  const chip = (act, v, cur, lbl) => `<button class="chip ${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${lbl}</button>`;
+  return `<div class="hero"><div style="font-size:56px">⚙️</div><h2 class="h2">Cài đặt cho bố mẹ</h2></div>
+  <div class="card stack">
+    <b class="h3">⏱️ Mỗi lượt học tối đa</b>
+    <div class="chips">${[15, 20, 30, 45, 60].map(v => chip('cfgLimit', v, cfg.limit, v + ' phút')).join('')}${chip('cfgLimit', 0, cfg.limit, 'Không giới hạn')}</div>
+    <p class="small muted">Chỉ tính lúc app đang mở trên màn hình. Trước 5 phút, app nhắc con. Nếu đang làm dở một câu, con được làm nốt (tối đa thêm 5 phút) rồi mới khóa.</p>
+  </div>
+  <div class="card stack">
+    <b class="h3">😴 Sau đó nghỉ</b>
+    <div class="chips">${[10, 15, 30, 60].map(v => chip('cfgRest', v, cfg.rest, v + ' phút')).join('')}${chip('cfgRest', 0, cfg.rest, 'Đến sáng mai')}</div>
+  </div>
+  <div class="card stack">
+    <div>Lượt này con đã học: <b>${Math.floor(c.used / 60)} phút</b>${isLocked() ? ' · <b>đang khóa</b>' : ''}</div>
+    <button class="btn ghost block" data-act="cfgReset">${isLocked() ? '🔓 Mở khóa ngay' : '↺ Đặt lại giờ (bắt đầu lượt mới)'}</button>
+  </div>
+  <button class="btn block" data-act="parentDone">Xong</button>`;
+}
+
+/* =========================================================
    SỰ KIỆN
    ========================================================= */
 app.addEventListener('submit', e => {
   e.preventDefault();
+  if (e.target.dataset.form === 'gate') {
+    const v = parseInt(new FormData(e.target).get('ans'), 10);
+    const g = UI.gate;
+    if (v !== g.a * g.b) { UI.gate = newGate(g.for); UI.gate.err = true; render(); return; }
+    UI.gate = null;
+    if (g.for === 'unlock') { unlock(); toast('Đã mở khóa. Lượt học mới bắt đầu.'); }
+    else UI.parent = true;
+    render(); return;
+  }
   const name = (new FormData(e.target).get('name') || '').toString().trim();
   if (!name) { toast('Con gõ tên vào ô trống nhé!'); return; }
   const p = { id: 'p' + Date.now().toString(36), name: name.slice(0, 20), ava: UI.newAva, done: {}, seen: {}, bonus: 0, last: null };
@@ -543,6 +651,15 @@ app.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act;
   if (a === 'del') { e.stopPropagation(); }
+  switch (a) {
+    case 'gate': UI.gate = newGate(b.dataset.for); render(); return;
+    case 'gateCancel': UI.gate = null; render(); return;
+    case 'cfgLimit': DB.cfg.limit = +b.dataset.v; save(); render(); return;
+    case 'cfgRest': DB.cfg.rest = +b.dataset.v; save(); render(); return;
+    case 'cfgReset': unlock(); toast('Đã đặt lại: bắt đầu lượt học mới.'); render(); return;
+    case 'parentDone': UI.parent = false; render(); return;
+  }
+  if (isLocked() || UI.gate || UI.parent) return;
   switch (a) {
     case 'say': { const x = SAY[+b.dataset.i]; speak(x.t, x.lang); return; }
     case 'noop': return;
@@ -571,7 +688,7 @@ app.addEventListener('click', e => {
     case 'review':
       if (UI.view === 'lesson' || UI.view === 'quiz') { history.replaceState({ view: 'path', pid: UI.pid, sid: UI.sid, did: UI.did }, ''); UI.view = 'path'; }
       startQuiz(); return;
-    case 'quit': if (window.speechSynthesis) speechSynthesis.cancel(); L = null; history.back(); return;
+    case 'quit': if (window.speechSynthesis) speechSynthesis.cancel(); L = null; if (DB.cfg.limit && CLK().used >= DB.cfg.limit * 60) lockNow(); history.back(); return;
   }
   /* trong bài học */
   if (UI.view === 'lesson' && L) {
