@@ -37,18 +37,67 @@ const totalStars = p => Object.values(p.done || {}).reduce((a, b) => a + b, 0) +
 const avaBg = a => AVA_BG[Math.max(0, AVATARS.indexOf(a))];
 const ava = (a, cls = '') => `<span class="ava ${cls}" style="--ac:${avaBg(a)}">${a}</span>`;
 
-/* ---------- đọc to (giọng tiếng Việt của máy, nếu có) ---------- */
+/* ---------- đọc to ---------- */
 let SAY = [];
 const sayBtn = (text, lang) => { SAY.push({ t: strip(text), lang: lang || 'vi' }); return `<button class="speak" data-act="say" data-i="${SAY.length - 1}" aria-label="Đọc to">🔊</button>`; };
+/* Ưu tiên giọng có sẵn trong máy. Laptop Windows/Chrome thường KHÔNG có giọng tiếng Việt
+   → dùng giọng đọc trực tuyến (cần mạng). Chỉ gửi nội dung bài học, không gửi tên con. */
+let VOICES = [];
+const loadVoices = () => { if (window.speechSynthesis) VOICES = speechSynthesis.getVoices(); };
+if (window.speechSynthesis) { loadVoices(); speechSynthesis.addEventListener('voiceschanged', loadVoices); }
+function pickVoice(en) {
+  const re = en ? /^en[-_]US/i : /^vi/i;
+  const vs = VOICES.filter(v => re.test(v.lang) || (!en && /vietnam|tiếng việt/i.test(v.name)));
+  if (!vs.length && en) return VOICES.find(v => /^en/i.test(v.lang)) || null;
+  return vs.find(v => /natural|online|google/i.test(v.name)) || vs[0] || null;
+}
+function chunks(t, max) {
+  const out = []; let cur = '';
+  for (const part of t.split(/(?<=[.!?;:…])\s+|\s*\n+\s*/)) {
+    const words = part.split(/\s+/).filter(Boolean);
+    for (const w of words) {
+      if ((cur + ' ' + w).trim().length > max && cur) { out.push(cur.trim()); cur = ''; }
+      cur += ' ' + w;
+    }
+    if (cur.trim()) { out.push(cur.trim()); cur = ''; }
+  }
+  return out;
+}
+let speakId = 0, AUD = null;
+function stopSpeak() {
+  speakId++;
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  if (AUD) { AUD.pause(); AUD = null; }
+}
+function speakNet(t, lang, id) {
+  const parts = chunks(t, 180); let i = 0;
+  const next = () => {
+    if (id !== speakId || i >= parts.length) return;
+    const url = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' + lang + '&ttsspeed=0.8&q=' + encodeURIComponent(parts[i++]);
+    AUD = new Audio(url); AUD.playbackRate = 0.95;
+    AUD.onended = next;
+    AUD.onerror = () => { if (id === speakId) noVoice(); };
+    AUD.play().catch(() => { if (id === speakId) noVoice(); });
+  };
+  next();
+}
+function noVoice() {
+  toast(navigator.onLine === false
+    ? 'Máy chưa có mạng nên chưa đọc được. Con nhờ bố mẹ đọc giúp nhé.'
+    : 'Máy này chưa đọc được tiếng Việt. Bố mẹ hãy mở app bằng trình duyệt Microsoft Edge nhé.');
+}
 function speak(t, lang) {
-  if (!('speechSynthesis' in window)) return toast('Máy này chưa đọc được, con nhờ bố mẹ đọc giúp nhé.');
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(t);
+  stopSpeak(); const id = speakId;
   const en = lang === 'en';
-  u.lang = en ? 'en-US' : 'vi-VN'; u.rate = en ? 0.8 : 0.85;
-  const v = speechSynthesis.getVoices().find(v => (en ? /^en/i : /vi/i).test(v.lang));
-  if (v) u.voice = v;
-  speechSynthesis.speak(u);
+  if (!VOICES.length) loadVoices();
+  const v = window.speechSynthesis ? pickVoice(en) : null;
+  if (!v) return speakNet(t, en ? 'en' : 'vi', id);
+  // đọc từng câu: tránh lỗi Chrome tự ngắt khi câu dài
+  chunks(t, 220).forEach(p => {
+    const u = new SpeechSynthesisUtterance(p);
+    u.lang = v.lang; u.voice = v; u.rate = en ? 0.8 : 0.85;
+    speechSynthesis.speak(u);
+  });
 }
 
 /* ---------- trạng thái giao diện + điều hướng ---------- */
@@ -60,7 +109,7 @@ function go(nav, replace) {
   render(); window.scrollTo(0, 0);
 }
 window.addEventListener('popstate', e => {
-  if (window.speechSynthesis) speechSynthesis.cancel();
+  stopSpeak();
   const st = e.state || { view: 'home' };
   Object.assign(UI, st);
   if (UI.view === 'lesson' || UI.view === 'quiz') UI.view = UI.sid ? 'path' : 'subjects';
@@ -544,7 +593,7 @@ function lockNow() {
   if (r > 0) until = Date.now() + r * 60000;
   else { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(6, 0, 0, 0); until = d.getTime(); }
   c.lockUntil = until; c.used = 0; c.warned = false; save();
-  if (window.speechSynthesis) speechSynthesis.cancel();
+  stopSpeak();
   L = null; Q = null; UI.view = UI.pid ? 'subjects' : 'home';
   history.replaceState({ view: UI.view, pid: UI.pid, sid: UI.sid, did: UI.did }, '');
   render(); window.scrollTo(0, 0);
@@ -674,7 +723,7 @@ app.addEventListener('click', e => {
     }
     case 'enter': go({ view: 'subjects', pid: b.dataset.id }); return;
     case 'home': go({ view: 'home', pid: null, sid: null, did: null, manage: false, adding: false }); return;
-    case 'back': if (window.speechSynthesis) speechSynthesis.cancel(); history.back(); return;
+    case 'back': stopSpeak(); history.back(); return;
     case 'openPath': {
       const s = subj(b.dataset.sid), p = prof();
       const keep = p.last && p.last.sid === s.id && de(s, p.last.did) ? p.last.did : s.des[0].id;
@@ -688,13 +737,13 @@ app.addEventListener('click', e => {
     case 'review':
       if (UI.view === 'lesson' || UI.view === 'quiz') { history.replaceState({ view: 'path', pid: UI.pid, sid: UI.sid, did: UI.did }, ''); UI.view = 'path'; }
       startQuiz(); return;
-    case 'quit': if (window.speechSynthesis) speechSynthesis.cancel(); L = null; if (DB.cfg.limit && CLK().used >= DB.cfg.limit * 60) lockNow(); history.back(); return;
+    case 'quit': stopSpeak(); L = null; if (DB.cfg.limit && CLK().used >= DB.cfg.limit * 60) lockNow(); history.back(); return;
   }
   /* trong bài học */
   if (UI.view === 'lesson' && L) {
     const step = L.steps[L.i];
     if (a === 'next') {
-      if (window.speechSynthesis) speechSynthesis.cancel();
+      stopSpeak();
       if (L.i + 1 >= L.steps.length) return finishLesson();
       L.i++; render(); window.scrollTo(0, 0); return;
     }
@@ -719,7 +768,6 @@ app.addEventListener('click', e => {
 });
 
 /* khởi động */
-if (window.speechSynthesis) speechSynthesis.getVoices();
 history.replaceState({ view: 'home' }, '');
 render();
 })();

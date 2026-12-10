@@ -28,6 +28,9 @@ Mỗi thẻ kiến thức xuất hiện ở nhiều câu, nhiều đề, trong p
 
 Tiến độ được lưu ngay trên máy (trình duyệt). Không gửi dữ liệu đi đâu.
 
+## Đọc to 🔊
+App dùng giọng tiếng Việt có sẵn trong máy (điện thoại, iPad, trình duyệt Edge thường có sẵn). Nếu máy không có (hay gặp ở Chrome trên laptop Windows), app tự chuyển sang giọng đọc trực tuyến (cần mạng). Muốn đọc không cần mạng: mở bằng **Microsoft Edge**, hoặc cài giọng tiếng Việt trong Windows (Cài đặt → Thời gian và ngôn ngữ → Giọng nói → Thêm giọng nói → Tiếng Việt).
+
 ## Giờ nghỉ (khóa tự động)
 - Mặc định: học **30 phút** thì app hiện màn hình **Giờ nghỉ** trong **15 phút** (tải lại trang vẫn khóa).
 - Chỉ tính giờ khi app đang mở trên màn hình. Trước 5 phút app nhắc con; nếu đang làm dở một câu, con được làm nốt (tối đa thêm 5 phút).
