@@ -213,3 +213,9 @@ b{font-weight:800}
 
 .cardlist{display:flex;flex-direction:column;gap:14px}
 .seen{font-size:13px}
+.enlist{display:flex;flex-direction:column;gap:8px;margin:4px 14px 0}
+.en{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:8px 12px;border-radius:14px;background:var(--sky-soft);font-weight:800;font-size:19px;font-family:var(--f-display)}
+.tray{min-height:70px;border-radius:var(--r-md);border:2px dashed var(--line);padding:12px;display:flex;align-items:center;gap:10px;justify-content:space-between;background:var(--surface)}
+.tray.ok{border:3px solid var(--jade);background:var(--jade-soft)}
+.tray .sent{font-family:var(--f-display);font-weight:800;font-size:22px;line-height:1.3}
+u{text-decoration-thickness:3px;text-underline-offset:3px;color:var(--red)}

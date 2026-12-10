@@ -32,19 +32,21 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const strip = s => String(s).replace(/<br\s*\/?>/g, '. ').replace(/<[^>]+>/g, '').replace(/\[\[[^\]]*\]\]/g, '…');
+const qlbl = q => q.lbl || ('Câu ' + q.n);
 const totalStars = p => Object.values(p.done || {}).reduce((a, b) => a + b, 0) + (p.bonus || 0);
 const avaBg = a => AVA_BG[Math.max(0, AVATARS.indexOf(a))];
 const ava = (a, cls = '') => `<span class="ava ${cls}" style="--ac:${avaBg(a)}">${a}</span>`;
 
 /* ---------- đọc to (giọng tiếng Việt của máy, nếu có) ---------- */
 let SAY = [];
-const sayBtn = text => { SAY.push(strip(text)); return `<button class="speak" data-act="say" data-i="${SAY.length - 1}" aria-label="Đọc to">🔊</button>`; };
-function speak(t) {
+const sayBtn = (text, lang) => { SAY.push({ t: strip(text), lang: lang || 'vi' }); return `<button class="speak" data-act="say" data-i="${SAY.length - 1}" aria-label="Đọc to">🔊</button>`; };
+function speak(t, lang) {
   if (!('speechSynthesis' in window)) return toast('Máy này chưa đọc được, con nhờ bố mẹ đọc giúp nhé.');
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(t);
-  u.lang = 'vi-VN'; u.rate = 0.85;
-  const v = speechSynthesis.getVoices().find(v => /vi/i.test(v.lang));
+  const en = lang === 'en';
+  u.lang = en ? 'en-US' : 'vi-VN'; u.rate = en ? 0.8 : 0.85;
+  const v = speechSynthesis.getVoices().find(v => (en ? /^en/i : /vi/i).test(v.lang));
   if (v) u.voice = v;
   speechSynthesis.speak(u);
 }
@@ -162,10 +164,10 @@ function vPath() {
   const nodes = d.qs.map((q, i) => {
     const st = p.done[qid(d, q)] || 0;
     const isNext = nx === q;
-    const ic = { mcq: '🔘', tf: '✔️', fill: '✍️', match: '🔗', open: '📝' }[q.type];
+    const ic = { mcq: '🔘', tf: '✔️', fill: '✍️', match: '🔗', open: '📝', order: '🧩' }[q.type];
     return `<button class="node ${st ? 'done' : ''} ${isNext ? 'next' : ''}" style="--x:${xs[i % xs.length]}" data-act="start" data-n="${q.n}">
       <span class="disc">${isNext ? '<span class="here">Học tiếp nào!</span>' : ''}${st ? '✅' : ic}</span>
-      <span class="lbl">Câu ${q.n}</span><span class="sub">${TYPE_NAME[q.type]}</span>
+      <span class="lbl">${qlbl(q)}</span><span class="sub">${TYPE_NAME[q.type]}</span>
       <span class="st">${st ? '⭐'.repeat(st) : ''}</span></button>`;
   }).join('');
   const done = d.qs.filter(q => p.done[qid(d, q)]).length;
@@ -175,7 +177,7 @@ function vPath() {
     const dd = x.qs.filter(q => p.done[qid(x, q)]).length;
     return `<button class="${x.id === d.id ? 'on' : ''}" data-act="tab" data-did="${x.id}">${x.name}<small>${dd}/${x.qs.length}</small></button>`;
   }).join('')}</div>` : ''}
-  ${say(nx ? `Mỗi câu mình học <b>kiến thức nền</b> trước, rồi mới làm bài. Bấm vào <b>Câu ${nx.n}</b> nhé!` : `Con đã học hết ${d.name}! 🎉 Mình <b>ôn lại</b> cho nhớ lâu nhé.`)}
+  ${say(nx ? `Mỗi câu mình học <b>kiến thức nền</b> trước, rồi mới làm bài. Bấm vào <b>${qlbl(nx)}</b> nhé!` : `Con đã học hết ${d.name}! 🎉 Mình <b>ôn lại</b> cho nhớ lâu nhé.`)}
   <div class="path" style="--c:${s.c}">${nodes}
     <button class="node review" data-act="review"><span class="disc">🔁</span><span class="lbl">Ôn lại ${d.name}</span><span class="sub">Hỏi nhanh thẻ nhớ</span></button>
   </div>
@@ -194,6 +196,7 @@ function knCard(id, opts = {}) {
   return `<div class="kncard ${opts.mini ? 'mini' : ''}">
     <div class="hd"><span class="ic">${k.ic}</span><b>${k.t}</b>${sayBtn(k.t + '. ' + k.lines.join(' ') + ' Ghi nhớ: ' + k.nho)}</div>
     <ul>${k.lines.map(l => `<li>${l}</li>`).join('')}</ul>
+    ${k.en ? `<div class="enlist">${k.en.map(e => `<div class="en"><span>${e}</span>${sayBtn(e, 'en')}</div>`).join('')}</div>` : ''}
     <div class="nho"><span>⭐</span><span>${k.nho}</span></div>
     ${opts.seen != null ? `<div class="center seen" style="margin:-6px 0 10px">${opts.seen ? `<span class="pill jade">Đã gặp ${opts.seen} lần</span>` : '<span class="pill">Chưa học</span>'}</div>` : ''}
   </div>`;
@@ -241,6 +244,7 @@ function initDo(q) {
     return { blanks, vals: [], cur: 0, tries: 0, bad: null, msg: null };
   }
   if (q.type === 'match') return { done: q.left.map(() => null), sel: 0, tries: 0, bad: null, msg: null };
+  if (q.type === 'order') return { tiles: shuffle(q.words.map((_, i) => i)), built: [], usedT: [], tries: 0, bad: null, msg: null };
   if (q.type === 'open') return { order: shuffle(q.ideas.map((_, i) => i)), ok: [], no: [], phase: 'pick', msg: null };
 }
 function doSolved() {
@@ -249,6 +253,7 @@ function doSolved() {
   if (q.type === 'tf') return st.ans.every(a => a !== null);
   if (q.type === 'fill') return st.cur >= st.blanks.length;
   if (q.type === 'match') return st.done.every(x => x !== null);
+  if (q.type === 'order') return st.built.length >= q.ans[0].length;
   if (q.type === 'open') return st.phase === 'model';
 }
 
@@ -266,7 +271,7 @@ function vLesson() {
     const k = KN[step.kn];
     if (step.ans == null) {
       body = `${say('Trước khi học câu mới, mình <b>nhớ lại bài cũ</b> một chút nhé!')}
-      <div class="card stack"><div class="row"><span style="font-size:36px">${k.ic}</span><b class="h3" style="flex:1">${k.quick[0]}</b>${sayBtn(k.quick[0])}</div>
+      <div class="card stack"><div class="row"><span style="font-size:36px">${k.ic}</span><b class="h3" style="flex:1">${k.quick[0]}</b>${sayBtn(k.quick[0], k.qlang)}</div>
       <div class="opts">${step.opts.map(o => `<button class="opt" data-act="recall" data-o="${o}"><span class="L">${o === step.opts[0] ? 'A' : 'B'}</span><span>${k.quick[o + 1]}</span></button>`).join('')}</div></div>`;
     } else {
       body = `${say(step.ans ? `<b>${pick(CHEER)}</b> Con vẫn nhớ bài cũ đấy!` : 'Không sao cả! Mình cùng <b>đọc lại</b> thẻ này nhé 💛')}
@@ -282,7 +287,7 @@ function vLesson() {
   }
   else if (step.k === 'meo') {
     const q = L.q;
-    body = `${say(`Câu ${q.n} là dạng <b>${TYPE_NAME[q.type]}</b>. Nhớ mẹo này nhé!`)}
+    body = `${say(`${qlbl(q)} là dạng <b>${TYPE_NAME[q.type]}</b>. Nhớ mẹo này nhé!`)}
     <div class="meo"><div class="row between"><span class="typebadge">💡 Mẹo làm bài ${TYPE_NAME[q.type]}</span>${sayBtn(MEO[q.type].join(' '))}</div>
     <ol>${MEO[q.type].map(m => `<li>${m}</li>`).join('')}</ol></div>
 `;
@@ -290,7 +295,7 @@ function vLesson() {
   }
   else if (step.k === 'do') {
     body = vDo();
-    if (doSolved()) foot = `<div class="msg">🎉 Xong câu ${L.q.n} rồi!</div>${nextBtn()}`;
+    if (doSolved()) foot = `<div class="msg">🎉 Xong ${qlbl(L.q)} rồi!</div>${nextBtn()}`;
   }
   else if (step.k === 'nho') {
     const ks = L.q.kn;
@@ -302,7 +307,7 @@ function vLesson() {
   }
 
   return `<div class="ptop"><button class="x" data-act="quit" aria-label="Thoát">✕</button><div class="prog"><i style="width:${pct}%"></i></div></div>
-  <div class="steplbl"><span class="dot">${ic}</span>${name} · ${L.d.name} · Câu ${L.q.n}</div>
+  <div class="steplbl"><span class="dot">${ic}</span>${name} · ${L.d.name} · ${qlbl(L.q)}</div>
   <div class="stack ${L.anim !== L.i ? 'rise' : ''}">${body}</div>
   ${foot ? `<div class="footer ${step.k === 'do' ? 'ok' : ''}"><div class="in">${foot}</div></div>` : ''}`;
 }
@@ -318,7 +323,7 @@ function hintBox(msg) {
 
 function vDo() {
   const q = L.q, st = L.st;
-  const head = `<div class="qbox"><div class="row between"><span class="qno">${L.s.name} · ${L.d.name} · Câu ${q.n}</span>${sayBtn(q.q + (q.type === 'mcq' ? ' ' + q.opts.map((o, i) => LETTERS[i] + '. ' + o).join(' ') : ''))}</div>
+  const head = `<div class="qbox"><div class="row between"><span class="qno">${L.s.name} · ${L.d.name} · ${qlbl(q)}</span>${sayBtn(q.q + (q.type === 'mcq' ? ' ' + q.opts.map((o, i) => (q.lang ? '' : LETTERS[i] + '. ') + o).join(q.lang ? ', ' : ' ') : ''), q.lang)}</div>
     <div class="qtext">${q.q}</div></div>`;
 
   if (q.type === 'mcq') {
@@ -328,13 +333,14 @@ function vDo() {
     }).join('')}</div>${hintBox(st.msg)}`;
   }
   if (q.type === 'tf') {
+    const TL = q.tfl || ['Đ', 'S'];
     const cur = st.ans.findIndex(a => a === null);
     return `${head}<div class="stack">${q.items.map(([t, v], i) => {
       const done = st.ans[i] !== null;
       return `<div class="tfitem ${done ? 'ok' : i === cur ? 'cur' : ''}"><div class="t"><span class="L">${LETTERS[i]}.</span><span>${t}</span></div>
-        ${done ? `<div class="tfres">${v ? 'Đ – Đúng ✓' : 'S – Sai ✓'}</div>` : `<div class="tfbtns">
-          <button class="${st.wrong[i].includes(true) ? 'no' : ''}" data-act="tf" data-i="${i}" data-v="1" ${st.wrong[i].includes(true) ? 'disabled' : ''}>Đ</button>
-          <button class="${st.wrong[i].includes(false) ? 'no' : ''}" data-act="tf" data-i="${i}" data-v="0" ${st.wrong[i].includes(false) ? 'disabled' : ''}>S</button></div>`}
+        ${done ? `<div class="tfres">${v ? TL[0] + ' – Đúng ✓' : TL[1] + ' – Sai ✓'}</div>` : `<div class="tfbtns">
+          <button class="${st.wrong[i].includes(true) ? 'no' : ''}" data-act="tf" data-i="${i}" data-v="1" ${st.wrong[i].includes(true) ? 'disabled' : ''}>${TL[0]}</button>
+          <button class="${st.wrong[i].includes(false) ? 'no' : ''}" data-act="tf" data-i="${i}" data-v="0" ${st.wrong[i].includes(false) ? 'disabled' : ''}>${TL[1]}</button></div>`}
         ${st.msg && st.msg.i === i ? hintBox(st.msg) : ''}</div>`;
     }).join('')}</div>`;
   }
@@ -367,6 +373,13 @@ function vDo() {
       }).join('')}</div>`}
       ${hintBox(st.msg)}`;
   }
+  if (q.type === 'order') {
+    const solved = st.built.length >= q.ans[0].length;
+    const sent = st.built.join(' ').replace(/ ([.?])/g, '$1');
+    return `${head}
+      <div class="tray ${solved ? 'ok' : ''}">${st.built.length ? `<span class="sent">${esc(sent)}</span>${solved ? sayBtn(sent, 'en') : ''}` : '<span class="muted small" style="font-weight:700">Chạm các thẻ bên dưới theo đúng thứ tự…</span>'}</div>
+      ${solved ? hintBox(st.msg) : `<div class="bank">${st.tiles.map(i => `<button class="tile ${st.usedT.includes(i) ? 'used' : ''} ${st.bad === i ? 'no' : ''}" data-act="ord" data-i="${i}" ${st.usedT.includes(i) ? 'disabled' : ''}>${esc(q.words[i])}</button>`).join('')}</div>${hintBox(st.msg)}`}`;
+  }
   if (q.type === 'open') {
     const nOk = q.ideas.filter(x => x[1]).length;
     if (st.phase === 'pick') {
@@ -389,9 +402,9 @@ function vFinish() {
   return `<div class="result">
     <div class="stars3">${[1, 2, 3].map(i => `<span class="${i <= stars ? '' : 'off'}">⭐</span>`).join('')}</div>
     <h2 class="h1">${stars === 3 ? 'Xuất sắc!' : stars === 2 ? 'Làm tốt lắm!' : 'Con đã cố gắng rồi!'}</h2>
-    ${say(stars === 3 ? `Con làm Câu ${L.q.n} đúng ngay từ đầu. Giỏi quá!` : `Con đã hoàn thành Câu ${L.q.n}. Lần sau làm lại sẽ <b>nhớ hơn nữa</b>! Mưa dầm thấm lâu mà 🌧️`)}
+    ${say(stars === 3 ? `Con làm ${qlbl(L.q)} đúng ngay từ đầu. Giỏi quá!` : `Con đã hoàn thành ${qlbl(L.q)}. Lần sau làm lại sẽ <b>nhớ hơn nữa</b>! Mưa dầm thấm lâu mà 🌧️`)}
     <div class="stack" style="width:100%">
-      ${L.nextN ? `<button class="btn block" data-act="start" data-n="${L.nextN}">Học Câu ${L.nextN} ➜</button>` : `<button class="btn gold block" data-act="review">🔁 Ôn lại ${L.d.name}</button>`}
+      ${L.nextN ? `<button class="btn block" data-act="start" data-n="${L.nextN}">Học ${qlbl(L.d.qs.find(x => x.n === L.nextN))} ➜</button>` : `<button class="btn gold block" data-act="review">🔁 Ôn lại ${L.d.name}</button>`}
       <button class="btn ghost block" data-act="back">Về lộ trình</button>
     </div></div>`;
 }
@@ -430,7 +443,7 @@ function onTf(i, v) {
   st.ans[i] = right; // chỉ có 2 lựa chọn: sai thì hiện luôn đáp án đúng kèm lời nhắc
   if (v === right) { st.msg = null; return; }
   st.wrong[i].push(v); L.miss++;
-  st.msg = { i, text: `Chưa đúng rồi 💛 Ý ${LETTERS[i]} là <b>${right ? 'ĐÚNG (Đ)' : 'SAI (S)'}</b>.`, hint: true };
+  st.msg = { i, text: `Chưa đúng rồi 💛 Ý ${q.tfl ? i + 1 : LETTERS[i]} là <b>${right ? 'ĐÚNG (' + (q.tfl || 'Đ')[0] + ')' : 'SAI (' + (q.tfl || ['', 'S'])[1] + ')'}</b>.`, hint: true };
 }
 function onFill(w) {
   const st = L.st, b = st.blanks[st.cur];
@@ -458,6 +471,18 @@ function onMatch(j) {
       st.msg = { kind: 'good', text: `👉 Ý ${i + 1} nối với <b>${esc(q.right[q.pairs[i]])}</b>.` };
       const n = st.done.findIndex(x => x === null); st.sel = n < 0 ? 0 : n;
     }
+  }
+}
+function onOrder(i) {
+  const q = L.q, st = L.st, w = q.words[i], k = st.built.length;
+  const fits = q.ans.filter(a => a.slice(0, k).every((x, j) => x === st.built[j]));
+  if (fits.some(a => a[k] === w)) { st.built.push(w); st.usedT.push(i); st.tries = 0; st.bad = null; st.msg = null; return; }
+  st.tries++; st.bad = i; wrong(st, st.tries >= 2);
+  if (st.tries >= 3) {
+    const need = fits[0][k];
+    const j = q.words.findIndex((x, idx) => x === need && !st.usedT.includes(idx));
+    st.built.push(need); st.usedT.push(j); st.tries = 0; st.bad = null;
+    st.msg = { kind: 'good', text: `👉 Thẻ tiếp theo là <b>${esc(need)}</b>.` };
   }
 }
 function onIdea(i) {
@@ -490,7 +515,7 @@ function vQuiz() {
   const pct = Q.i / Q.list.length * 100;
   let body;
   if (it.ans == null) {
-    body = `<div class="card stack"><div class="row"><span style="font-size:40px">${k.ic}</span><b class="h3" style="flex:1">${k.quick[0]}</b>${sayBtn(k.quick[0])}</div>
+    body = `<div class="card stack"><div class="row"><span style="font-size:40px">${k.ic}</span><b class="h3" style="flex:1">${k.quick[0]}</b>${sayBtn(k.quick[0], k.qlang)}</div>
       <div class="opts">${it.opts.map((o, x) => `<button class="opt" data-act="qz" data-o="${o}"><span class="L">${LETTERS[x]}</span><span>${k.quick[o + 1]}</span></button>`).join('')}</div></div>`;
   } else {
     body = `${say(it.ans ? `<b>${pick(CHEER)}</b> +1 ⭐` : 'Không sao! Cùng đọc lại thẻ này nhé 💛')}${knCard(it.k, { mini: true })}`;
@@ -519,7 +544,7 @@ app.addEventListener('click', e => {
   const a = b.dataset.act;
   if (a === 'del') { e.stopPropagation(); }
   switch (a) {
-    case 'say': speak(SAY[+b.dataset.i]); return;
+    case 'say': { const x = SAY[+b.dataset.i]; speak(x.t, x.lang); return; }
     case 'noop': return;
     case 'adding': UI.adding = true; UI.manage = false; render(); return;
     case 'cancelAdd': UI.adding = false; render(); return;
@@ -564,6 +589,7 @@ app.addEventListener('click', e => {
     else if (a === 'msel') { L.st.sel = +b.dataset.i; L.st.bad = null; L.st.tries = 0; }
     else if (a === 'mpick') onMatch(+b.dataset.j);
     else if (a === 'idea') onIdea(+b.dataset.i);
+    else if (a === 'ord') onOrder(+b.dataset.i);
     else return;
     render();
     if (doSolved() && L.st.msg == null) { const f = app.querySelector('.footer'); if (f) f.scrollIntoView({ block: 'end' }); }

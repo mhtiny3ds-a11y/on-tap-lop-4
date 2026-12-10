@@ -22,8 +22,9 @@ Mỗi thẻ kiến thức xuất hiện ở nhiều câu, nhiều đề, trong p
 ## Nội dung
 - Khoa học: Đề 1, 2, 3
 - Lịch sử và Địa lí: Đề 1, 2, 3 (Đề 1 thiếu câu 6–10 vì chưa có ảnh trang đó)
-- Công nghệ: Đề 1
-- Tiếng Anh, Tin học: sắp có
+- Công nghệ: Đề 1, 2, 3
+- Tiếng Anh: Đề cương Unit 1–10 và Bài tập (Ngữ âm, Từ vựng, Đọc, Viết, Sắp xếp câu). Phần Nghe cần file nghe nên chưa có.
+- Tin học: Đề cương (17 câu trắc nghiệm, 5 câu tự luận). Đề cương không kèm đáp án nên đáp án do người soạn bổ sung.
 
 Tiến độ được lưu ngay trên máy (trình duyệt). Không gửi dữ liệu đi đâu.
 
