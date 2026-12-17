@@ -39,7 +39,12 @@ const ava = (a, cls = '') => `<span class="ava ${cls}" style="--ac:${avaBg(a)}">
 
 /* ---------- đọc to ---------- */
 let SAY = [];
-const sayBtn = (text, lang) => { SAY.push({ t: strip(text), lang: lang || 'vi' }); return `<button class="speak" data-act="say" data-i="${SAY.length - 1}" aria-label="Đọc to">🔊</button>`; };
+const sayBtn = (text, lang) => {
+  SAY.push({ t: strip(text), lang: lang || 'vi' }); const i = SAY.length - 1;
+  const b = `<button class="speak" data-act="say" data-i="${i}" aria-label="Đọc to">🔊</button>`;
+  // Tiếng Anh: thêm nút 🐢 đọc chậm, rõ từng từ
+  return lang === 'en' ? `<span class="spk2">${b}<button class="speak slow" data-act="sayslow" data-i="${i}" aria-label="Đọc chậm" title="Đọc chậm, rõ từng từ">🐢</button></span>` : b;
+};
 /* Ưu tiên giọng có sẵn trong máy. Laptop Windows/Chrome thường KHÔNG có giọng tiếng Việt
    → dùng giọng đọc trực tuyến (cần mạng). Chỉ gửi nội dung bài học, không gửi tên con. */
 let VOICES = [];
@@ -69,15 +74,40 @@ function stopSpeak() {
   if (window.speechSynthesis) speechSynthesis.cancel();
   if (AUD) { AUD.pause(); AUD = null; }
 }
-function speakNet(t, lang, id) {
-  const parts = chunks(t, 180); let i = 0;
+function speakNet(t, lang, id, slow) {
+  const parts = slow ? slowParts(t) : chunks(t, 180); let i = 0;
   const next = () => {
     if (id !== speakId || i >= parts.length) return;
-    const url = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' + lang + '&ttsspeed=0.8&q=' + encodeURIComponent(parts[i++]);
-    AUD = new Audio(url); AUD.playbackRate = 0.95;
-    AUD.onended = next;
+    const url = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' + lang + '&ttsspeed=' + (slow ? '0.24' : '0.8') + '&q=' + encodeURIComponent(parts[i++]);
+    AUD = new Audio(url); AUD.playbackRate = slow ? 0.9 : 0.95;
+    AUD.onended = () => setTimeout(next, slow ? 600 : 0);
     AUD.onerror = () => { if (id === speakId) noVoice(); };
     AUD.play().catch(() => { if (id === speakId) noVoice(); });
+  };
+  next();
+}
+/* Đọc chậm tiếng Anh: câu ngắn → đọc từng từ, rồi cả câu thật chậm; câu dài → từng cụm, nghỉ giữa các cụm */
+function slowParts(t) {
+  const out = [];
+  for (const c of t.split(/(?<=[.!?,;:])\s+/).map(x => x.trim()).filter(Boolean)) {
+    const w = c.split(/\s+/);
+    if (w.length > 1 && w.length <= 7) out.push(...w.map(x => x.replace(/[.!?,;:"“”]/g, '')).filter(Boolean));
+    out.push(c);
+  }
+  return out;
+}
+function speakSlow(t) {
+  stopSpeak(); const id = speakId;
+  if (!VOICES.length) loadVoices();
+  const v = window.speechSynthesis ? pickVoice(true) : null;
+  if (!v) return speakNet(t, 'en', id, true);
+  const parts = slowParts(t); let i = 0;
+  const next = () => {
+    if (id !== speakId || i >= parts.length) return;
+    const u = new SpeechSynthesisUtterance(parts[i++]);
+    u.lang = v.lang; u.voice = v; u.rate = 0.55;
+    u.onend = () => setTimeout(next, 550);
+    speechSynthesis.speak(u);
   };
   next();
 }
@@ -248,7 +278,7 @@ function knCard(id, opts = {}) {
   return `<div class="kncard ${opts.mini ? 'mini' : ''}">
     <div class="hd"><span class="ic">${k.ic}</span><b>${k.t}</b>${sayBtn(k.t + '. ' + k.lines.join(' ') + ' Ghi nhớ: ' + k.nho)}</div>
     <ul>${k.lines.map(l => `<li>${l}</li>`).join('')}</ul>
-    ${k.en ? `<div class="enlist">${k.en.map(e => `<div class="en"><span>${e}</span>${sayBtn(e, 'en')}</div>`).join('')}</div>` : ''}
+    ${k.en ? `<div class="muted small" style="font-weight:700;margin:4px 16px 0">Bấm 🔊 nghe thường · bấm 🐢 nghe chậm, rõ từng từ</div><div class="enlist">${k.en.map(e => `<div class="en"><span>${e}</span>${sayBtn(e, 'en')}</div>`).join('')}</div>` : ''}
     <div class="nho"><span>⭐</span><span>${k.nho}</span></div>
     ${opts.seen != null ? `<div class="center seen" style="margin:-6px 0 10px">${opts.seen ? `<span class="pill jade">Đã gặp ${opts.seen} lần</span>` : '<span class="pill">Chưa học</span>'}</div>` : ''}
   </div>`;
@@ -711,6 +741,7 @@ app.addEventListener('click', e => {
   if (isLocked() || UI.gate || UI.parent) return;
   switch (a) {
     case 'say': { const x = SAY[+b.dataset.i]; speak(x.t, x.lang); return; }
+    case 'sayslow': { const x = SAY[+b.dataset.i]; speakSlow(x.t); return; }
     case 'noop': return;
     case 'adding': UI.adding = true; UI.manage = false; render(); return;
     case 'cancelAdd': UI.adding = false; render(); return;

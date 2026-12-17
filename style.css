@@ -135,6 +135,8 @@ b{font-weight:800}
 .kncard.mini ul{font-size:17px}
 
 .speak{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:14px;background:var(--sky);color:#fff;font-size:22px;flex:none;box-shadow:0 3px 0 #285D8E}
+.spk2{display:inline-flex;gap:6px;flex:none}
+.speak.slow{background:var(--jade);box-shadow:0 3px 0 #1E7A5C}
 .speak:active{transform:translateY(2px);box-shadow:none}
 
 .meo{border-radius:var(--r-lg);background:var(--surface);border:2px dashed var(--gold);padding:14px 16px}
