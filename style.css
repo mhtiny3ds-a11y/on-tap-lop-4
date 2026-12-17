@@ -226,3 +226,6 @@ u{text-decoration-thickness:3px;text-underline-offset:3px;color:var(--red)}
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .lockleft{font-family:var(--f-display);font-weight:800;font-size:48px;color:var(--sky);line-height:1.1}
 .lock .card{width:100%}
+
+.listen{background:#E6F2FC;border:2px dashed var(--sky);border-radius:18px;padding:12px 14px;margin:10px 0}
+.listen b{font-size:16px;line-height:1.35}

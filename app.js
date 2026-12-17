@@ -27,7 +27,7 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (
 const prof = () => DB.profiles.find(p => p.id === UI.pid);
 const subj = id => SUBJECTS.find(s => s.id === id);
 const de = (s, id) => s.des.find(d => d.id === id);
-const qid = (d, q) => d.id + '-' + q.n;
+const qid = (d, q) => d.id + '-' + (q.k || q.n); // k: mã cố định để giữ tiến độ khi sắp lại thứ tự
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -406,7 +406,7 @@ function hintBox(msg) {
 function vDo() {
   const q = L.q, st = L.st;
   const head = `<div class="qbox"><div class="row between"><span class="qno">${L.s.name} · ${L.d.name} · ${qlbl(q)}</span>${sayBtn(q.q + (q.type === 'mcq' ? ' ' + q.opts.map((o, i) => (q.lang ? '' : LETTERS[i] + '. ') + o).join(q.lang ? ', ' : ' ') : ''), q.lang)}</div>
-    <div class="qtext">${q.q}</div></div>`;
+    <div class="qtext">${q.q}</div></div>${q.audio ? `<div class="listen"><div class="row between"><b>🎧 Bấm 🔊 để nghe (nghe 2–3 lần). Nghe chưa rõ thì bấm 🐢.</b>${sayBtn(q.audio, 'en')}</div>${doSolved() ? `<div class="small" style="margin-top:6px">📝 Lời nghe: <i>${esc(q.audio)}</i></div>` : ''}</div>` : ''}`;
 
   if (q.type === 'mcq') {
     return `${head}<div class="opts">${q.opts.map((o, i) => {
