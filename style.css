@@ -229,3 +229,14 @@ u{text-decoration-thickness:3px;text-underline-offset:3px;color:var(--red)}
 
 .listen{background:#E6F2FC;border:2px dashed var(--sky);border-radius:18px;padding:12px 14px;margin:10px 0}
 .listen b{font-size:16px;line-height:1.35}
+
+/* ---------- bản Làm nhanh: đua xe ---------- */
+.racewrap{display:flex;flex-direction:column;gap:12px}
+.racehud{display:flex;justify-content:space-between;align-items:center;font-size:18px}
+.racehud span{background:var(--jade);color:#fff;border-radius:999px;padding:2px 12px;font-weight:800}
+#rc{display:block;width:100%;border-radius:18px;box-shadow:0 4px 0 rgba(0,0,0,.12);touch-action:none}
+.gas{font-size:22px;padding:20px;user-select:none;-webkit-user-select:none;touch-action:none}
+.gas:active{transform:translateY(3px)}
+.rankrow{padding:6px 8px;border-radius:12px}
+.rankrow.me{background:var(--jade-soft)}
+.subj[disabled]{opacity:.5}

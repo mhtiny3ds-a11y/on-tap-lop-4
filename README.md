@@ -4,6 +4,12 @@ Web app ôn tập theo bộ đề cuối học kì I lớp 4 (Trường Tiểu h
 
 **Mở:** https://mhtiny3ds-a11y.github.io/on-tap-lop-4/
 
+## Hai phiên bản
+- **Bản Học kĩ** (trang chính): mỗi câu học kiến thức nền → mẹo → làm bài → câu thần chú.
+- **Bản Làm nhanh** (`/quick/`): bỏ kiến thức nền và mẹo, làm thẳng cả đề. Làm xong một đề lần đầu được thưởng **10.000đ** và **1 lượt đua xe**; làm lại đề cũ chỉ được thêm lượt đua xe. Game đua xe 2D có 3 đường đua (Phố phường, Sa mạc, Đường tuyết), đua cùng Khánh, Sang, Hưng, Mai, và con luôn về nhất. Bố mẹ xem và đặt lại tiền thưởng trong **⚙️ Dành cho bố mẹ**.
+
+Hai bản dùng chung tên con trên cùng một máy.
+
 ## Cách dùng
 1. Gõ tên con, chọn một bạn thú → **Vào học thôi!** (không cần mật khẩu).
 2. Lần sau chỉ cần bấm vào hình của con.

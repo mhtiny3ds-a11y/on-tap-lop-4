@@ -3,6 +3,9 @@
 'use strict';
 
 const KEY = 'ontap4.v1';
+const QUICK = !!window.QUICK; // bản Làm nhanh: bỏ kiến thức nền + mẹo, làm thẳng cả đề, có thưởng và đua xe
+const REWARD = 10000;
+const RIVALS = ['Khánh', 'Sang', 'Hưng', 'Mai'];
 const AVATARS = ['🐰', '🐻', '🐱', '🐼', '🦊', '🐸', '🐥', '🐯', '🐨', '🐶', '🦄', '🐧'];
 const AVA_BG = ['#FCE6CF', '#F1E0CC', '#FFE7B3', '#E8EEF0', '#FFDCC4', '#D7F1E7', '#FFF1B8', '#FFE1C2', '#E4E8EE', '#F6E3CF', '#EFE1FB', '#DDEBF8'];
 const MASCOT = '🐢';
@@ -27,6 +30,7 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (
 const prof = () => DB.profiles.find(p => p.id === UI.pid);
 const subj = id => SUBJECTS.find(s => s.id === id);
 const de = (s, id) => s.des.find(d => d.id === id);
+const vnd = n => (n || 0).toLocaleString('vi-VN') + 'đ';
 const qid = (d, q) => d.id + '-' + (q.k || q.n); // k: mã cố định để giữ tiến độ khi sắp lại thứ tự
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -142,7 +146,9 @@ window.addEventListener('popstate', e => {
   stopSpeak();
   const st = e.state || { view: 'home' };
   Object.assign(UI, st);
-  if (UI.view === 'lesson' || UI.view === 'quiz') UI.view = UI.sid ? 'path' : 'subjects';
+  if (UI.view === 'lesson' || UI.view === 'quiz' || UI.view === 'reward') UI.view = UI.sid ? 'path' : 'subjects';
+  if (UI.view === 'race' && !G) UI.view = 'subjects';
+  if (UI.view !== 'race') G = null;
   if (UI.view !== 'home' && !prof()) UI.view = 'home';
   render(); window.scrollTo(0, 0);
 });
@@ -173,7 +179,10 @@ function render() {
   else if (v === 'cards') html = vCards();
   else if (v === 'lesson') html = vLesson();
   else if (v === 'quiz') html = vQuiz();
+  else if (v === 'reward') html = vReward();
+  else if (v === 'race') html = vRace();
   app.innerHTML = html;
+  if (UI.view === 'race' && !isLocked() && !UI.gate && !UI.parent) raceBind();
   const f = app.querySelector('[autofocus]'); if (f) f.focus();
 }
 
@@ -185,14 +194,15 @@ function vHome() {
   const form = UI.adding || !ps.length;
   return `<div class="hero"><div style="font-size:64px;line-height:1">${MASCOT}</div>
     <h1 class="brand">Ôn tập <b>lớp 4</b></h1>
-    <p class="muted" style="font-weight:700">Cuối học kì I · 5 môn</p></div>
+    <p class="muted" style="font-weight:700">Cuối học kì I · 5 môn${QUICK ? ' · <span style="color:var(--jade)">⚡ Bản Làm nhanh</span>' : ''}</p></div>
   ${form ? vAddForm(ps.length) : `
     ${say('Chào con! Bấm vào <b>hình của con</b> để vào học nhé.')}
     <div class="profiles">
-      ${ps.map(p => `<button class="prof" data-act="${UI.manage ? 'noop' : 'enter'}" data-id="${p.id}">${UI.manage ? `<span class="del" data-act="del" data-id="${p.id}" aria-label="Xóa">✕</span>` : ''}${ava(p.ava)}<span>${esc(p.name)}</span><span class="pill gold">⭐ ${totalStars(p)}</span></button>`).join('')}
+      ${ps.map(p => `<button class="prof" data-act="${UI.manage ? 'noop' : 'enter'}" data-id="${p.id}">${UI.manage ? `<span class="del" data-act="del" data-id="${p.id}" aria-label="Xóa">✕</span>` : ''}${ava(p.ava)}<span>${esc(p.name)}</span><span class="pill gold">${QUICK ? '💰 ' + vnd(p.money) : '⭐ ' + totalStars(p)}</span></button>`).join('')}
       <button class="prof add" data-act="adding"><span class="ava" style="--ac:transparent;border:3px dashed var(--line)">＋</span><span>Thêm bạn</span></button>
     </div>
-    <div class="center"><button class="linkbtn" data-act="manage">${UI.manage ? 'Xong' : 'Xóa tên'}</button> · <button class="linkbtn" data-act="gate" data-for="settings">⚙️ Dành cho bố mẹ</button></div>`}`;
+    <div class="center"><button class="linkbtn" data-act="manage">${UI.manage ? 'Xong' : 'Xóa tên'}</button> · <button class="linkbtn" data-act="gate" data-for="settings">⚙️ Dành cho bố mẹ</button></div>
+    <div class="center" style="margin-top:8px">${QUICK ? '<a class="linkbtn" href="../">📚 Sang bản Học kĩ (có kiến thức nền)</a>' : '<a class="linkbtn" href="quick/">⚡ Sang bản Làm nhanh (làm đề, có thưởng)</a>'}</div>`}`;
 }
 function vAddForm(hasProfiles) {
   return `${say('Con tên là gì? Gõ tên rồi chọn một bạn thú nhé. <b>Không cần mật khẩu</b>.')}
@@ -209,7 +219,7 @@ function topbar(back) {
   return `<div class="topbar">
     ${back ? `<button class="iconbtn" data-act="back" aria-label="Quay lại">⬅️</button>` : ''}
     ${ava(p.ava, 'sm')}<div class="who"><b>${esc(p.name)}</b></div>
-    <span class="statpill">⭐ ${totalStars(p)}</span>
+    <span class="statpill">${QUICK ? '💰 ' + vnd(p.money) : '⭐ ' + totalStars(p)}</span>
     <button class="iconbtn" data-act="home" aria-label="Đổi bạn">🏠</button></div>`;
 }
 
@@ -220,6 +230,7 @@ function subjProgress(p, s) {
   return [done, all];
 }
 function vSubjects() {
+  if (QUICK) return vSubjectsQ();
   const p = prof();
   const last = p.last && subj(p.last.sid) && de(subj(p.last.sid), p.last.did);
   return `${topbar(false)}
@@ -238,6 +249,7 @@ function vSubjects() {
 /* ----- Lộ trình 1 môn ----- */
 function nextQ(p, d) { return d.qs.find(q => !p.done[qid(d, q)]); }
 function vPath() {
+  if (QUICK) return vPathQ();
   const p = prof(), s = subj(UI.sid);
   const d = de(s, UI.did) || s.des[0];
   UI.did = d.id;
@@ -345,7 +357,7 @@ function vLesson() {
   const step = L.steps[L.i];
   setTimeout(() => { if (L) L.anim = L.i; });
   const [ic, name] = STEP_INFO[step.k];
-  const pct = (L.i / L.steps.length) * 100;
+  const pct = L.quick ? (L.qi / L.d.qs.length) * 100 : (L.i / L.steps.length) * 100;
   let body = '', foot = '';
   const nextBtn = (txt = 'Tiếp tục ➜', cls = '') => `<button class="btn block ${cls}" data-act="next">${txt}</button>`;
 
@@ -377,7 +389,9 @@ function vLesson() {
   }
   else if (step.k === 'do') {
     body = vDo();
-    if (doSolved()) foot = `<div class="msg">🎉 Xong ${qlbl(L.q)} rồi!</div>${nextBtn()}`;
+    if (doSolved()) foot = L.quick
+      ? `<div class="msg">🎉 Xong ${qlbl(L.q)} rồi!</div>${L.qi + 1 >= L.d.qs.length ? nextBtn('Nộp bài, nhận thưởng 🎁', 'gold') : nextBtn('Câu tiếp ➜')}`
+      : `<div class="msg">🎉 Xong ${qlbl(L.q)} rồi!</div>${nextBtn()}`;
   }
   else if (step.k === 'nho') {
     const ks = L.q.kn;
@@ -389,7 +403,7 @@ function vLesson() {
   }
 
   return `<div class="ptop"><button class="x" data-act="quit" aria-label="Thoát">✕</button><div class="prog"><i style="width:${pct}%"></i></div></div>
-  <div class="steplbl"><span class="dot">${ic}</span>${name} · ${L.d.name} · ${qlbl(L.q)}</div>
+  <div class="steplbl"><span class="dot">${ic}</span>${L.quick ? `Câu ${L.qi + 1}/${L.d.qs.length} · ${L.s.name} · ${L.d.name}` : `${name} · ${L.d.name} · ${qlbl(L.q)}`}</div>
   <div class="stack ${L.anim !== L.i ? 'rise' : ''}">${body}</div>
   ${foot ? `<div class="footer ${step.k === 'do' ? 'ok' : ''}"><div class="in">${foot}</div></div>` : ''}`;
 }
@@ -492,6 +506,7 @@ function vFinish() {
 }
 
 function finishLesson() {
+  if (L.quick) return finishQuick();
   const p = prof();
   const stars = L.miss === 0 ? 3 : L.miss <= 2 ? 2 : 1;
   const id = qid(L.d, L.q);
@@ -701,8 +716,245 @@ function vParent() {
     <div>Lượt này con đã học: <b>${Math.floor(c.used / 60)} phút</b>${isLocked() ? ' · <b>đang khóa</b>' : ''}</div>
     <button class="btn ghost block" data-act="cfgReset">${isLocked() ? '🔓 Mở khóa ngay' : '↺ Đặt lại giờ (bắt đầu lượt mới)'}</button>
   </div>
+  ${QUICK || DB.profiles.some(p => p.money) ? `<div class="card stack">
+    <b class="h3">💰 Tiền thưởng (bản Làm nhanh)</b>
+    <p class="small muted">Mỗi đề con làm xong lần đầu được ${vnd(REWARD)} và 1 lượt đua xe. Làm lại đề cũ chỉ được thêm lượt đua xe.</p>
+    ${DB.profiles.map(p => `<div class="row between"><span>${ava(p.ava, 'sm')} <b>${esc(p.name)}</b>: <b>${vnd(p.money)}</b> · 🏎️ ${p.tickets || 0} lượt</span>${p.money ? `<button class="chip" data-act="payOut" data-id="${p.id}">Đã trả, về 0</button>` : ''}</div>`).join('')}
+  </div>` : ''}
   <button class="btn block" data-act="parentDone">Xong</button>`;
 }
+
+/* =========================================================
+   BẢN LÀM NHANH: làm thẳng cả đề → thưởng 10.000đ → đua xe
+   ========================================================= */
+const qdone = (p, d) => d.qs.filter(q => (p.qd || {})[qid(d, q)]).length;
+function vSubjectsQ() {
+  const p = prof();
+  return `${topbar(false)}
+  ${say(`Chào <b>${esc(p.name)}</b>! Chọn môn rồi <b>làm đề luôn</b> nhé. Làm xong mỗi đề con được thưởng <b>💰 ${vnd(REWARD)}</b> và chơi <b>đua xe 🏎️</b>!`)}
+  ${(p.tickets || 0) > 0 ? `<button class="btn gold block" data-act="raceGo">🏎️ Chơi đua xe (còn ${p.tickets} lượt)</button>` : ''}
+  <div class="stack">
+  ${SUBJECTS.map(s => {
+    const fin = s.des.filter(d => (p.paid || {})[d.id]).length;
+    return `<button class="subj" style="--c:${s.c}" data-act="openPath" data-sid="${s.id}"><span class="ic">${s.ic}</span>
+      <span class="tx"><b>${s.name}</b><span class="small muted">${s.des.length} đề · đã xong ${fin}/${s.des.length} đề</span><span class="bar"><i style="width:${fin / s.des.length * 100}%"></i></span></span><span class="go">›</span></button>`;
+  }).join('')}
+  </div>`;
+}
+function vPathQ() {
+  const p = prof(), s = subj(UI.sid);
+  const d = de(s, UI.did) || s.des[0];
+  UI.did = d.id;
+  const at = ((p.qrun || {})[d.id]) || 0;
+  const paid = (p.paid || {})[d.id];
+  return `${topbar(true)}
+  <div class="world" style="--c:${s.c}"><span class="big">${s.ic}</span><div style="flex:1"><div class="t">${s.name}</div><div class="s">${d.name}: ${d.qs.length} câu</div></div></div>
+  ${s.des.length > 1 ? `<div class="tabs" style="--c:${s.c}">${s.des.map(x => `<button class="${x.id === d.id ? 'on' : ''}" data-act="tab" data-did="${x.id}">${x.name}<small>${(p.paid || {})[x.id] ? '✅ xong' : x.qs.length + ' câu'}</small></button>`).join('')}</div>` : ''}
+  <div class="card stack center">
+    <div style="font-size:44px">${paid ? '✅' : '🎁'}</div>
+    <b class="h3">${paid ? `Con đã làm xong ${d.name} và nhận ${vnd(REWARD)} rồi!` : `Làm xong ${d.name}: thưởng 💰 ${vnd(REWARD)} + 1 lượt đua xe 🏎️`}</b>
+    ${paid ? '<p class="small muted">Làm lại để nhớ lâu hơn, xong vẫn được thêm 1 lượt đua xe nhé.</p>' : ''}
+    ${at > 0 && at < d.qs.length
+      ? `<button class="btn block" data-act="qstart" data-i="${at}">▶ Làm tiếp từ câu ${at + 1}/${d.qs.length}</button>
+         <button class="btn ghost block" data-act="qstart" data-i="0">↺ Làm lại từ câu 1</button>`
+      : `<button class="btn block" data-act="qstart" data-i="0">▶ Bắt đầu làm ${d.name}</button>`}
+  </div>
+  ${d.note ? `<p class="note">${d.note}</p>` : ''}`;
+}
+function startQuick(i) {
+  const p = prof(), s = subj(UI.sid), d = de(s, UI.did);
+  const q = d.qs[i];
+  L = { s, d, q, qi: i, quick: true, steps: [{ k: 'do' }], i: 0, miss: 0, st: initDo(q), finished: false };
+  p.last = { sid: s.id, did: d.id }; p.qrun = p.qrun || {}; p.qrun[d.id] = i; save();
+  if (UI.view === 'lesson') { L.anim = -1; render(); window.scrollTo(0, 0); } else go({ view: 'lesson' });
+}
+let RW = null; // phần thưởng vừa nhận
+function finishQuick() {
+  const p = prof(), d = L.d;
+  p.qd = p.qd || {}; p.qd[qid(d, L.q)] = 1;
+  const n = L.qi + 1;
+  if (n < d.qs.length) { p.qrun[d.id] = n; save(); return startQuick(n); }
+  p.qrun[d.id] = 0; p.paid = p.paid || {};
+  const first = !p.paid[d.id];
+  if (first) { p.paid[d.id] = 1; p.money = (p.money || 0) + REWARD; }
+  p.tickets = (p.tickets || 0) + 1;
+  save();
+  RW = { first, s: L.s, d };
+  L = null;
+  history.replaceState({ view: 'reward', pid: UI.pid, sid: UI.sid, did: UI.did }, '');
+  UI.view = 'reward';
+  if (CLK().used >= DB.cfg.limit * 60 && DB.cfg.limit) lockNow();
+  render(); window.scrollTo(0, 0);
+}
+function vReward() {
+  const p = prof();
+  if (!RW) return vPathQ();
+  return `<div class="result">
+    <div class="bigemoji">${RW.first ? '💰' : '🏁'}</div>
+    <h2 class="h1">${RW.first ? `Con được thưởng ${vnd(REWARD)}!` : 'Con làm xong đề rồi!'}</h2>
+    ${say(RW.first
+      ? `Con đã làm xong <b>${RW.s.name} · ${RW.d.name}</b>. Giỏi quá! Tiền thưởng của con bây giờ là <b>${vnd(p.money)}</b>. Nhớ khoe bố mẹ nhé!`
+      : `Con đã làm lại <b>${RW.s.name} · ${RW.d.name}</b>. Đề này con đã nhận thưởng rồi, lần này con được thêm <b>1 lượt đua xe</b>!`)}
+    <div class="stack" style="width:100%">
+      <button class="btn gold block" data-act="raceGo">🏎️ Chơi đua xe ngay!</button>
+      <button class="btn ghost block" data-act="back">Để sau, về chọn đề</button>
+    </div></div>`;
+}
+
+/* ----- Game đua xe 2D (con luôn về nhất) ----- */
+const TRACKS = [
+  { name: 'Phố phường', ic: '🏙️', road: '#5B5F66', edge: '#F2C94C', side: '#8BC34A', sky: '#BFE3FF', deco: ['🏢', '🌳', '🏠', '🌳', '🏫', '🚦'] },
+  { name: 'Sa mạc', ic: '🏜️', road: '#B98B57', edge: '#FFF3D6', side: '#F3D9A4', sky: '#FFE4B0', deco: ['🌵', '🐪', '🪨', '🌵', '🌴', '☀️'] },
+  { name: 'Đường tuyết', ic: '❄️', road: '#8FA6BD', edge: '#FFFFFF', side: '#F4F8FB', sky: '#DDEBF8', deco: ['🌲', '⛄', '🌲', '🏔️', '🎄', '❄️'] },
+];
+const CAR_COL = ['#E74C3C', '#3498DB', '#9B59B6', '#F39C12'];
+const RACE_LEN = 2600;
+let G = null;
+function vRace() {
+  const p = prof();
+  if (!G) G = { phase: 'pick' };
+  if (G.phase === 'pick') {
+    const t = p.tickets || 0;
+    return `${topbar(true)}
+    ${say(t ? `Con có <b>${t} lượt</b> đua xe. Chọn một đường đua nhé! Đua cùng <b>${RIVALS.join(', ')}</b>.` : 'Con hết lượt đua rồi. <b>Làm xong một đề</b> để có thêm lượt nhé!')}
+    <div class="stack">${TRACKS.map((tr, i) => `<button class="subj" style="--c:${['#5B5F66', '#C08A3E', '#4A8FD0'][i]}" data-act="track" data-t="${i}" ${t ? '' : 'disabled'}><span class="ic">${tr.ic}</span><span class="tx"><b>${tr.name}</b><span class="small muted">${['Đường phố, nhà cao tầng', 'Cát vàng, xương rồng, lạc đà', 'Tuyết trắng, cây thông'][i]}</span></span><span class="go">›</span></button>`).join('')}</div>`;
+  }
+  if (G.phase === 'done') {
+    return `<div class="result"><div class="bigemoji">🏆</div><h2 class="h1">${esc(p.name)} về NHẤT!</h2>
+      <div class="card stack" style="width:100%">${G.rank.map((n, i) => `<div class="row between rankrow ${i === 0 ? 'me' : ''}"><b>${['🥇', '🥈', '🥉', '4️⃣', '5️⃣'][i]} ${esc(n)}</b><span class="small muted">${i === 0 ? 'Vô địch!' : 'Về thứ ' + (i + 1)}</span></div>`).join('')}</div>
+      ${say(`Con lái giỏi quá! ${(p.tickets || 0) ? `Con còn <b>${p.tickets} lượt</b> đua nữa.` : 'Làm xong đề tiếp theo để có thêm lượt đua nhé!'}`)}
+      <div class="stack" style="width:100%">
+        ${(p.tickets || 0) ? '<button class="btn gold block" data-act="racePick">🏁 Đua tiếp</button>' : ''}
+        <button class="btn block" data-act="home2">📚 Làm đề tiếp</button>
+      </div></div>`;
+  }
+  return `<div class="racewrap">
+    <div class="racehud"><b>${TRACKS[G.t].ic} ${TRACKS[G.t].name}</b><span id="rcpos"></span></div>
+    <canvas id="rc"></canvas>
+    <button class="btn gold block gas" data-hold="1">🚀 Giữ để TĂNG TỐC</button>
+    <p class="small muted center" style="font-weight:700">Giữ nút (hoặc phím cách / mũi tên ➜) để xe chạy nhanh hơn</p></div>`;
+}
+function raceStart(t) {
+  const p = prof();
+  if (!(p.tickets > 0)) return;
+  p.tickets--; save();
+  const deco = [];
+  for (let x = -300; x < RACE_LEN + 1200; x += 90 + Math.random() * 120) deco.push({ x, top: Math.random() < 0.5, e: TRACKS[t].deco[Math.floor(Math.random() * TRACKS[t].deco.length)] });
+  G = {
+    phase: 'count', t, t0: performance.now(), last: 0, boost: false, deco,
+    me: { pos: 0, v: 0 },
+    opp: (rk => RIVALS.map((n, i) => ({ name: n, pos: 0, v: 0, col: CAR_COL[i], rk: rk[i], base: 118 + Math.random() * 18, ph: Math.random() * 6 })))(shuffle([0, 1, 2, 3])),
+  };
+  render();
+}
+function raceBind() {
+  if (!G || (G.phase !== 'count' && G.phase !== 'run')) return;
+  if (!G.loop) { G.loop = true; G.last = performance.now(); requestAnimationFrame(raceTick); }
+}
+function raceTick(now) {
+  if (!G || !G.loop) return;
+  const cv = document.getElementById('rc');
+  if (!cv || UI.view !== 'race') { G.loop = false; return; }
+  const dt = Math.min(0.05, (now - G.last) / 1000); G.last = now;
+  const cnt = 3 - (now - G.t0) / 1000;
+  if (G.phase === 'count' && cnt <= 0) G.phase = 'run';
+  if (G.phase === 'run') raceStep(dt, now);
+  raceDraw(cv, cnt);
+  if (G.phase === 'done') { G.loop = false; setTimeout(() => { if (UI.view === 'race') { render(); window.scrollTo(0, 0); } }, 900); return; }
+  requestAnimationFrame(raceTick);
+}
+function raceStep(dt, now) {
+  const me = G.me;
+  const target = G.boost ? 175 : 105;
+  me.v += (target - me.v) * Math.min(1, dt * 2.5);
+  me.pos += me.v * dt;
+  const prog = Math.min(1, me.pos / RACE_LEN);
+  G.opp.forEach(o => {
+    o.v = o.base + Math.sin(now / 900 + o.ph) * 22;
+    o.pos += o.v * dt;
+    // giữ cuộc đua hấp dẫn nhưng con luôn thắng: đối thủ có thể dẫn lúc đầu, về cuối luôn ở phía sau
+    const lead = (1 - prog) * 140 - prog * (25 + o.rk * 22);
+    o.pos = Math.min(o.pos, me.pos + lead);
+    o.pos = Math.max(o.pos, me.pos - 70 - o.rk * 28); // bám sát để cuộc đua luôn gay cấn
+  });
+  if (me.pos >= RACE_LEN) {
+    G.phase = 'done';
+    const others = G.opp.slice().sort((a, b) => b.pos - a.pos).map(o => o.name);
+    G.rank = [prof().name, ...others];
+  }
+}
+function raceDraw(cv, cnt) {
+  const W = Math.min(560, cv.parentElement.clientWidth), H = Math.round(W * 0.72);
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const tr = TRACKS[G.t], me = G.me;
+  const S = W / 420; // tỉ lệ vẽ
+  const cam = me.pos - W * 0.3 / S;
+  const X = wx => (wx - cam) * S;
+  const top = H * 0.2, bot = H * 0.86, lanes = 5, lh = (bot - top) / lanes;
+  c.fillStyle = tr.sky; c.fillRect(0, 0, W, top);
+  c.fillStyle = tr.side; c.fillRect(0, top - 8 * S, W, 8 * S); c.fillRect(0, bot, W, H - bot);
+  c.fillStyle = tr.road; c.fillRect(0, top, W, bot - top);
+  c.fillStyle = tr.edge; c.fillRect(0, top, W, 3 * S); c.fillRect(0, bot - 3 * S, W, 3 * S);
+  // vạch chia làn
+  c.fillStyle = 'rgba(255,255,255,.55)';
+  for (let l = 1; l < lanes; l++) for (let x = Math.floor(cam / 60) * 60; x < cam + W / S + 60; x += 60) c.fillRect(X(x), top + l * lh - 1.5 * S, 30 * S, 3 * S);
+  // vạch xuất phát và đích (ô cờ)
+  [[0, false], [RACE_LEN + 60, true]].forEach(([wx, fin]) => {
+    const x0 = X(wx), sq = 8 * S;
+    if (x0 < -40 || x0 > W + 40) return;
+    for (let y = top, k = 0; y < bot; y += sq, k++) for (let j = 0; j < (fin ? 3 : 1); j++) { c.fillStyle = (k + j) % 2 ? '#111' : '#fff'; c.fillRect(x0 + j * sq, y, sq, sq); }
+  });
+  // cảnh hai bên
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = `${Math.round(26 * S)}px sans-serif`;
+  G.deco.forEach(d => { const x = (d.x - cam * 0.9) * S; if (x > -40 && x < W + 40) c.fillText(d.e, x, d.top ? top - 22 * S : bot + (H - bot) / 2); });
+  // xe: Khánh, Sang, CON, Hưng, Mai
+  const order = [G.opp[0], G.opp[1], null, G.opp[2], G.opp[3]];
+  order.forEach((o, l) => {
+    const isMe = !o, pos = isMe ? me.pos : o.pos;
+    const cx = X(pos + 60), cy = top + lh * (l + 0.5);
+    raceCar(c, cx, cy, S, isMe ? '#1F9E78' : o.col, isMe ? prof().name : o.name, isMe, G.phase === 'run' ? (isMe ? me.v : o.v) : 0);
+  });
+  // bản đồ nhỏ
+  const mx = 12, mw = W - 24, my = 10 * S;
+  c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(mx, my - 4, mw, 8);
+  [...G.opp.map(o => [o.pos, o.col]), [me.pos, '#1F9E78']].forEach(([ps, col]) => {
+    c.fillStyle = col; c.beginPath(); c.arc(mx + mw * Math.min(1, ps / RACE_LEN), my, col === '#1F9E78' ? 7 : 5, 0, 7); c.fill();
+  });
+  c.font = `${Math.round(14 * S)}px sans-serif`; c.fillText('🏁', mx + mw - 4, my + 14 * S);
+  const pl = 1 + G.opp.filter(o => o.pos > me.pos).length;
+  const hud = document.getElementById('rcpos'); if (hud) hud.textContent = G.phase === 'run' ? `Hạng ${pl}/5` : '';
+  if (G.phase === 'count') {
+    c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#fff'; c.font = `800 ${Math.round(90 * S)}px "Baloo 2", sans-serif`;
+    c.fillText(cnt > 0 ? String(Math.ceil(cnt)) : 'GO!', W / 2, H / 2);
+  }
+}
+function raceCar(c, x, y, S, col, name, isMe, v) {
+  const w = 58 * S, h = 26 * S;
+  if (v > 120) { c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 2 * S; for (let k = 0; k < 3; k++) { c.beginPath(); c.moveTo(x - w / 2 - 8 * S - k * 6 * S, y - 8 * S + k * 8 * S); c.lineTo(x - w / 2 - 26 * S - k * 6 * S, y - 8 * S + k * 8 * S); c.stroke(); } }
+  c.fillStyle = '#222';
+  [[-w * 0.3, -h / 2], [w * 0.3, -h / 2], [-w * 0.3, h / 2], [w * 0.3, h / 2]].forEach(([dx, dy]) => { c.beginPath(); c.ellipse(x + dx, y + dy, 7 * S, 4 * S, 0, 0, 7); c.fill(); });
+  c.fillStyle = col; rr(c, x - w / 2, y - h / 2, w, h, 9 * S); c.fill();
+  c.fillStyle = 'rgba(255,255,255,.75)'; rr(c, x - 2 * S, y - h / 2 + 4 * S, 16 * S, h - 8 * S, 5 * S); c.fill();
+  c.fillStyle = '#FFE066'; c.fillRect(x + w / 2 - 4 * S, y - h / 2 + 3 * S, 4 * S, 5 * S); c.fillRect(x + w / 2 - 4 * S, y + h / 2 - 8 * S, 4 * S, 5 * S);
+  c.font = `800 ${Math.round(12 * S)}px "Nunito", sans-serif`;
+  const label = isMe ? '⭐ ' + name : name;
+  const tw = c.measureText(label).width + 10 * S;
+  c.fillStyle = isMe ? '#1F9E78' : 'rgba(0,0,0,.55)'; rr(c, x - tw / 2, y - h / 2 - 17 * S, tw, 15 * S, 7 * S); c.fill();
+  c.fillStyle = '#fff'; c.fillText(label, x, y - h / 2 - 9.5 * S);
+}
+function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+const holdOn = e => { if (G && e.target.closest && e.target.closest('[data-hold], #rc')) { G.boost = true; e.preventDefault(); } };
+const holdOff = () => { if (G) G.boost = false; };
+document.addEventListener('pointerdown', holdOn);
+document.addEventListener('pointerup', holdOff);
+document.addEventListener('pointercancel', holdOff);
+document.addEventListener('keydown', e => { if (G && UI.view === 'race' && (e.code === 'Space' || e.code === 'ArrowRight' || e.code === 'ArrowUp')) { G.boost = true; e.preventDefault(); } });
+document.addEventListener('keyup', e => { if (G && (e.code === 'Space' || e.code === 'ArrowRight' || e.code === 'ArrowUp')) G.boost = false; });
+document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-hold]')) e.preventDefault(); });
 
 /* =========================================================
    SỰ KIỆN
@@ -737,6 +989,7 @@ app.addEventListener('click', e => {
     case 'cfgRest': DB.cfg.rest = +b.dataset.v; save(); render(); return;
     case 'cfgReset': unlock(); toast('Đã đặt lại: bắt đầu lượt học mới.'); render(); return;
     case 'parentDone': UI.parent = false; render(); return;
+    case 'payOut': { const p = DB.profiles.find(x => x.id === b.dataset.id); if (p) { p.money = 0; save(); toast('Đã đặt lại tiền thưởng về 0đ.'); } render(); return; }
   }
   if (isLocked() || UI.gate || UI.parent) return;
   switch (a) {
@@ -768,6 +1021,11 @@ app.addEventListener('click', e => {
     case 'review':
       if (UI.view === 'lesson' || UI.view === 'quiz') { history.replaceState({ view: 'path', pid: UI.pid, sid: UI.sid, did: UI.did }, ''); UI.view = 'path'; }
       startQuiz(); return;
+    case 'qstart': startQuick(+b.dataset.i); return;
+    case 'raceGo': G = null; go({ view: 'race' }); return;
+    case 'track': raceStart(+b.dataset.t); return;
+    case 'racePick': G = { phase: 'pick' }; render(); return;
+    case 'home2': G = null; go({ view: 'subjects' }); return;
     case 'quit': stopSpeak(); L = null; if (DB.cfg.limit && CLK().used >= DB.cfg.limit * 60) lockNow(); history.back(); return;
   }
   /* trong bài học */
